@@ -116,6 +116,10 @@ class CuadreDeCaja(models.Model):
     audit_balance_credito_no_efectivo = fields.Monetary('Crédito No Efectivo según Operation Balance', copy=False, readonly=True,
                                                         help='"Noncash Credit Meter Liability Movement" (créditos promocionales). '
                                                              'No entra en el cuadre; con el crédito en efectivo debe sumar la columna CRE.')
+    audit_jackpot_out = fields.Monetary('Jackpots Pagados a Mano', copy=False, readonly=True,
+                                        help='"Game Jackpot Out System" del Operation Balance: jackpots (progresivos) que la '
+                                             'máquina paga por Handpay. El NGWINE no los descuenta, pero sí entran en el Handpay '
+                                             'Liability, por eso se restan del cuadre.')
     audit_balance_egm_win_loss = fields.Monetary('Ganancia EGM según Operation Balance', copy=False, readonly=True,
                                                  help='"EGM Cash Win/Loss Meters". Se compara con la suma de la columna NGWINE.')
 
@@ -175,7 +179,7 @@ class CuadreDeCaja(models.Model):
     @api.depends('slot_meter_ids.ngwine', 'slot_meter_ids.cre', 'audit_handpay_liability', 'audit_variacion_efectivo',
                  'audit_billetes_no_registrados', 'audit_devoluciones_devueltas', 'sobrante_total', 'premios_maquina_total',
                  'devolucion_total', 'audit_cash_file', 'audit_drgt_rifas', 'audit_drgt_devoluciones',
-                 'audit_balance_file', 'audit_balance_credito_maquina',
+                 'audit_balance_file', 'audit_balance_credito_maquina', 'audit_jackpot_out',
                  'resultado_caja_maquina', 'company_id.casino_slot_audit_tolerance')
     def _compute_slot_audit(self):
         for record in self:
@@ -192,6 +196,7 @@ class CuadreDeCaja(models.Model):
             else:
                 rifas, devoluciones = record.premios_maquina_total, record.devolucion_total
             resultado = (ngwine
+                         - (record.audit_jackpot_out if record.audit_balance_file else 0.0)
                          + record.audit_handpay_liability
                          + record.sobrante_total
                          - rifas
@@ -308,6 +313,7 @@ class CuadreDeCaja(models.Model):
             'audit_balance_credito_maquina': values['credito_maquina'],
             'audit_balance_credito_no_efectivo': values.get('credito_no_efectivo', 0.0),
             'audit_balance_egm_win_loss': values.get('egm_win_loss', 0.0),
+            'audit_jackpot_out': values.get('jackpot_out', 0.0),
             'audit_balance_file': base64.b64encode(content),
             'audit_balance_filename': filename or 'operation_balance.xls',
         })

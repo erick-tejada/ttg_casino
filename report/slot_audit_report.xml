@@ -67,6 +67,7 @@
                 <table class="datos">
                     <tr><th>CUADRE DE CONTADORES (DOP)</th><th class="amount" style="width: 30%;">IMPORTE</th></tr>
                     <tr><td>(+) Ganancia según Contadores (NGWINE)</td><td class="amount" t-out="money(doc.audit_ngwine)"/></tr>
+                    <tr t-if="doc.audit_jackpot_out"><td>(-) Jackpots Pagados a Mano</td><td class="amount" t-out="money(doc.audit_jackpot_out)"/></tr>
                     <tr><td>(+) Handpay Liability</td><td class="amount" t-out="money(doc.audit_handpay_liability)"/></tr>
                     <tr><td>(+) Sobrantes</td><td class="amount" t-out="money(doc.audit_sobrantes)"/></tr>
                     <tr><td>(-) Rifas</td><td class="amount" t-out="money(doc.audit_rifas)"/></tr>

@@ -254,9 +254,12 @@ OVERVIEW_VALUES = {
     'variacion_efectivo': 'EFT Cash Liability Movement',
     'credito_maquina': 'Credit Meter Cash Liability Movement',
     'credito_no_efectivo': 'Noncash Credit Meter Liability Movement',
-    'egm_win_loss': 'EGM Cash Win/Loss Meters',
+    'jackpot_out': 'Game Jackpot Out System',
+    # 'Net Game Win EGM' = NGWINE del Slot Analysis. El primer 'EGM Cash Win/Loss Meters' del reporte ya tiene
+    # restados los jackpots pagados a mano (Game Jackpot Out System); por eso se usa solo si falta el otro.
+    'egm_win_loss': ('Net Game Win EGM', 'EGM Cash Win/Loss Meters'),
 }
-OVERVIEW_OPTIONAL = ('egm_win_loss', 'credito_no_efectivo')
+OVERVIEW_OPTIONAL = ('egm_win_loss', 'credito_no_efectivo', 'jackpot_out')
 _PERIOD_RE = re.compile(r'Period:\s*(\d{1,2})\.(\d{1,2})\.(\d{2,4})\s*-\s*(\d{1,2})\.(\d{1,2})\.(\d{2,4})')
 
 
@@ -292,16 +295,21 @@ def parse_overview(content):
         for cell in row:
             period = period or _period_dates(cell)
     values = {}
-    for key, label in OVERVIEW_VALUES.items():
-        for r, row in enumerate(rows):
-            for c, cell in enumerate(texts[r]):
-                if cell == label and key not in values:
+    for key, labels in OVERVIEW_VALUES.items():
+        labels = (labels,) if isinstance(labels, str) else labels
+        for label in labels:
+            if key in values:
+                break
+            for r, row in enumerate(rows):
+                for c, cell in enumerate(texts[r]):
+                    if cell != label or key in values:
+                        continue
                     nxt = row[c + 1] if c + 1 < len(row) else None
                     number = to_number(nxt)
                     if number is not None and _to_text(nxt) != '':
                         values[key] = number
         if key not in values and key not in OVERVIEW_OPTIONAL:
-            raise SlotMeterFileError('No se encontró "%s" en el reporte Operation Balance.' % label)
+            raise SlotMeterFileError('No se encontró "%s" en el reporte Operation Balance.' % labels[0])
     return {'period': period, 'values': values}
 
 
