@@ -254,6 +254,7 @@
                     <group invisible="not slot_meter_count">
                         <group string="Cuadre de Contadores">
                             <field name="audit_ngwine" string="(+) Ganancia según Contadores (NGWINE)"/>
+                            <field name="audit_jackpot_out" string="(−) Jackpots Pagados a Mano" invisible="not audit_jackpot_out"/>
                             <field name="audit_handpay_liability" string="(+) Handpay Liability" readonly="audit_approved"/>
                             <field name="audit_sobrantes" string="(+) Sobrantes"/>
                             <field name="audit_rifas" string="(−) Rifas"/>

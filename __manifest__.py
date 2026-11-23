@@ -2,7 +2,7 @@
 {
     'name': 'TTG - Casino',
     'author': "Tejada Tech Group EIRL",
-    'version': '18.0.0.30',
+    'version': '18.0.0.31',
     'sequence': 100,
     'category': 'Accounting/Accounting',
     'description': """

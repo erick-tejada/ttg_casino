@@ -17,7 +17,7 @@ def _cell(value):
     return '<Cell><Data ss:Type="Number">%s</Data></Cell>' % value
 
 
-def build_overview(date_str='01.01.30', handpay=0.25, eft=12649.23, credit=-15.0, egm=0.0, noncash=None):
+def build_overview(date_str='01.01.30', handpay=0.25, eft=12649.23, credit=-15.0, egm=0.0, noncash=None, jackpot=None):
     rows = [['Overview (RD$)'], ['Period: %s - %s \u2022 Options: Table counts done on: drTMS' % (date_str, date_str)],
             ['', 'Difference', 0.04, '', 'Cash Win/Loss Meters', -23821.01],
             ['+', 'Cash Win/Loss Meters', -23821.01, '+', 'EGM Cash Win/Loss Meters', egm],
@@ -27,6 +27,12 @@ def build_overview(date_str='01.01.30', handpay=0.25, eft=12649.23, credit=-15.0
             ['', '', '', '', '', '', '', 'EFT Cash Liability Movement', 999999]]
     if noncash is not None:
         rows.append(['', '', '', '-', 'Noncash Credit Meter Liability Movement', noncash])
+    if jackpot is not None:
+        # Como el reporte real del 20/11: el primer "EGM Cash Win/Loss Meters" ya viene sin los jackpots pagados a
+        # mano; el NGWINE está en "Net Game Win EGM".
+        rows[3][5] = egm - jackpot
+        rows.append(['', '', '', '+', 'Net Game Win EGM', egm])
+        rows.append(['', '', '', '-', 'Game Jackpot Out System', jackpot])
     body = ''.join('<Row>%s</Row>' % ''.join(_cell(v) for v in r) for r in rows)
     xml = ('<?xml version="1.0"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" '
            'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
@@ -487,3 +493,15 @@ class TestSlotMeterAudit(TransactionCase):
         with self.assertRaisesRegex(UserError, 'efectivo \\+ no efectivo'):
             other.with_user(self.auditor).import_operation_balance(
                 build_overview(date_str='07.03.30', egm=1303.25, credit=-15.25), 'ob.xls')
+
+    def test_operation_balance_jackpot_out(self):
+        """20/11: con jackpots pagados a mano, el primer "EGM Cash Win/Loss Meters" no es el NGWINE."""
+        cuadre = self._new_cuadre('2030-03-08')
+        self._import(cuadre)  # NGWINE 1,300.25
+        cuadre.with_user(self.auditor).import_operation_balance(
+            build_overview(date_str='08.03.30', handpay=5.0, eft=0.0, credit=-10.25, egm=1300.25, jackpot=250.0),
+            'ob.xls')
+        self.assertAlmostEqual(cuadre.audit_balance_egm_win_loss, 1300.25)
+        self.assertAlmostEqual(cuadre.audit_jackpot_out, 250.0)
+        # NGWINE 1,300.25 - jackpot 250 + handpay 5 + crédito -10.25 = 1,045.00
+        self.assertAlmostEqual(cuadre.audit_resultado, 1045.0)
