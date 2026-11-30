@@ -248,6 +248,8 @@
                             <field name="audit_balance_filename" invisible="1"/>
                             <field name="audit_cash_file" filename="audit_cash_filename" readonly="1" invisible="not audit_cash_file"/>
                             <field name="audit_cash_filename" invisible="1"/>
+                            <field name="audit_evidencia_ids" widget="many2many_binary" readonly="audit_approved"
+                                   invisible="state == 'draft'"/>
                             <field name="audit_approved" invisible="1"/>
                         </group>
                     </group>
@@ -260,6 +262,14 @@
                             <field name="audit_rifas" string="(−) Rifas"/>
                             <field name="audit_devoluciones" string="(−) Devoluciones"/>
                             <field name="audit_devoluciones_devueltas" string="(+) Devoluciones Devueltas" readonly="audit_approved"/>
+                            <field name="audit_devueltas_justificacion" string="Justificación" invisible="not audit_devoluciones_devueltas"
+                                   required="audit_devoluciones_devueltas and not audit_approved" readonly="audit_approved"
+                                   placeholder="Motivo por el que se reincorpora el importe al cuadre..."/>
+                            <field name="audit_evidencia_ids" string="Evidencia" widget="many2many_binary" readonly="audit_approved"
+                                   invisible="not audit_devoluciones_devueltas"/>
+                            <div colspan="2" class="text-danger" invisible="not audit_devoluciones_devueltas or audit_evidencia_ids or audit_approved">
+                                Adjunte la evidencia de la devolución realizada en Caja.
+                            </div>
                             <field name="audit_variacion_efectivo" string="(+) Variación de Efectivo" readonly="audit_approved"/>
                             <field name="audit_billetes_no_registrados" string="(+) Billetes No Registrados" readonly="audit_approved"/>
                             <field name="audit_credito_maquina" string="(+) Crédito en Máquina"/>

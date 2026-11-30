@@ -434,13 +434,24 @@ class TestSlotMeterAudit(TransactionCase):
         self.assertIn('no coinciden', cuadre.message_ids[0].body)
         self.assertIn('no trae el período', cuadre.message_ids[0].body)
         cuadre.audit_justificacion = 'Rifa de 5,000 no registrada por Caja.'
+        # Devoluciones Devueltas exige justificación y evidencia
+        with self.assertRaisesRegex(UserError, 'escriba la justificación'):
+            cuadre.action_accounting()
+        cuadre.audit_devueltas_justificacion = 'Devuelta al cliente en Caja al cierre del turno.'
+        with self.assertRaisesRegex(UserError, 'adjunte la evidencia'):
+            cuadre.action_accounting()
+        cuadre.audit_evidencia_ids = [(0, 0, {'name': 'recibo.jpg', 'datas': base64.b64encode(b'img')})]
         cuadre.action_accounting()
         self.assertTrue(cuadre.audit_approved)
+        self.assertIn('Devuelta al cliente en Caja', cuadre.message_ids[0].body)
+        with self.assertRaisesRegex(UserError, 'ya fue aprobada'):
+            cuadre.audit_evidencia_ids = [(5, 0, 0)]
         with self.assertRaisesRegex(UserError, 'ya fue aprobada'):
             cuadre.audit_devoluciones_devueltas = 1.0
         html = self.env['ir.actions.report']._render_qweb_html('ttg_casino.report_slot_audit', cuadre.ids)[0].decode()
         self.assertIn('(+) Devoluciones Devueltas', html)
-        self.assertIn('la devolución fue devuelta en Caja al finalizar el turno', html)
+        self.assertIn('Justificación: Devuelta al cliente en Caja al cierre del turno.', html)
+        self.assertIn('1 evidencia(s) adjunta(s)', html)
         self.assertNotIn('CUADRE vs DRGT', html)
         self.assertNotIn('no coinciden con DRGT', html)
 
@@ -473,9 +484,10 @@ class TestSlotMeterAudit(TransactionCase):
         render = lambda: self.env['ir.actions.report']._render_qweb_html('ttg_casino.report_slot_audit', cuadre.ids)[0].decode()
         html = render()
         self.assertIn('(+) Devoluciones Devueltas', html)
-        self.assertNotIn('fue devuelta en Caja', html)
+        self.assertNotIn('Justificación:', html)
         cuadre.audit_devoluciones_devueltas = 500.0
-        self.assertIn('fue devuelta en Caja', render())
+        cuadre.audit_devueltas_justificacion = 'Cliente devolvió el dinero.'
+        self.assertIn('Justificación: Cliente devolvió el dinero.', render())
 
     def test_operation_balance_noncash_credit(self):
         """17/11: la columna CRE incluye créditos promocionales (no efectivo); el cuadre usa solo el efectivo."""

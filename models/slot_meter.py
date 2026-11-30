@@ -83,7 +83,14 @@ class CuadreDeCaja(models.Model):
     audit_devoluciones = fields.Monetary('Devoluciones', compute='_compute_slot_audit', store=True,
                                         help='Devoluciones del reporte de Caja de DRGT. Si no se ha importado, las registradas en este cuadre.')
     audit_devoluciones_devueltas = fields.Monetary('Devoluciones Devueltas', copy=False, tracking=True,
-                                                   help='La devolución fue devuelta en Caja al finalizar el turno.')
+                                                   help='Devoluciones que Caja devolvió al cliente y se reincorporan al cuadre. '
+                                                        'Requiere justificación y evidencia.')
+    audit_devueltas_justificacion = fields.Text('Justificación de Devoluciones Devueltas', copy=False, tracking=True,
+                                                help='Motivo por el que el importe de Devoluciones Devueltas se reincorpora al cuadre.')
+    audit_evidencia_ids = fields.Many2many('ir.attachment', 'casino_cuadre_audit_evidencia_rel', 'cuadre_id', 'attachment_id',
+                                           string='Evidencias de Devoluciones', copy=False,
+                                           help='Soportes de las devoluciones realizadas en Caja (fotos, recibos, PDF). '
+                                                'Obligatorias si hay Devoluciones Devueltas.')
     audit_variacion_efectivo = fields.Monetary('Variación de Efectivo', copy=False, tracking=True,
                                                help='"EFT Cash Liability Movement" del resumen de DRGT.')
     audit_billetes_no_registrados = fields.Monetary('Billetes No Registrados', copy=False, tracking=True,
@@ -134,7 +141,8 @@ class CuadreDeCaja(models.Model):
 
     AUDIT_LOCKED_FIELDS = ('audit_justificacion', 'audit_handpay_liability', 'audit_variacion_efectivo',
                            'audit_billetes_no_registrados', 'audit_devoluciones_devueltas', 'slot_meter_file',
-                           'audit_balance_file', 'audit_cash_file')
+                           'audit_balance_file', 'audit_cash_file', 'audit_devueltas_justificacion',
+                           'audit_evidencia_ids')
 
     @api.depends('audit_cash_file', 'audit_drgt_rifas', 'audit_drgt_devoluciones', 'premios_maquina_total', 'devolucion_total')
     def _compute_audit_cash_diff(self):
@@ -414,6 +422,14 @@ class CuadreDeCaja(models.Model):
                     raise UserError(_('Debe importar el archivo de contadores de DRGT (pestaña "Auditoría de Contadores") '
                                       'antes de presentar el cuadre a Contabilidad.'))
                 continue
+            if record.audit_devoluciones_devueltas:
+                if not (record.audit_devueltas_justificacion or '').strip():
+                    raise UserError(_('Hay %s en Devoluciones Devueltas: escriba la justificación antes de aprobar la '
+                                      'auditoría.') % record._fmt_amount(record.audit_devoluciones_devueltas))
+                if not record.audit_evidencia_ids:
+                    raise UserError(_('Hay %s en Devoluciones Devueltas: adjunte la evidencia de la devolución en '
+                                      '"Evidencias de Devoluciones" antes de aprobar la auditoría.')
+                                    % record._fmt_amount(record.audit_devoluciones_devueltas))
             if record.audit_fuera_tolerancia and not (record.audit_justificacion or '').strip():
                 raise UserError(_('La diferencia entre los contadores y Caja es de %(diff)s, mayor que la tolerancia de '
                                   '%(tol)s. Escriba la justificación en las Observaciones de Auditoría antes de '
@@ -432,6 +448,10 @@ class CuadreDeCaja(models.Model):
                      'diferencia %(diff)s (%(estado)s).', res=record._fmt_amount(record.audit_resultado),
                      caja=record._fmt_amount(record.resultado_caja_maquina), diff=record._fmt_amount(record.audit_diferencia),
                      estado=dict(record._fields['audit_estado']._description_selection(self.env))[record.audit_estado])
+            if record.audit_devoluciones_devueltas:
+                body += ' ' + _('Devoluciones Devueltas %(monto)s: %(just)s (%(n)s evidencia(s)).',
+                                monto=record._fmt_amount(record.audit_devoluciones_devueltas),
+                                just=(record.audit_devueltas_justificacion or '').strip(), n=len(record.audit_evidencia_ids))
             if (record.audit_justificacion or '').strip():
                 body += ' ' + _('Observaciones: %s') % record.audit_justificacion.strip()
             record.message_post(body=body)
