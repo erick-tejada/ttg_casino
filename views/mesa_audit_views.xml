@@ -171,7 +171,6 @@
                 <page name="mesa_audit" string="Auditoría de Mesas" groups="ttg_casino.group_casino_audit">
                     <field name="mesa_approved" invisible="1"/>
                     <field name="mesa_audit_has_result" invisible="1"/>
-                    <field name="mesa_fuera_tolerancia" invisible="1"/>
                     <div class="mb-3" invisible="state == 'draft'">
                         <button name="action_open_mesa_audit_import" type="object" class="btn btn-primary me-2"
                                 icon="fa-upload" string="Importar Resultados de Mesas de DRGT" invisible="mesa_approved"/>
@@ -219,12 +218,12 @@
                         </group>
                         <group string="Conciliaciones">
                             <field name="mesa_chip_conciliacion" string="Chip Liability (Net Fills − Pagos de Caja)"/>
-                            <field name="mesa_variacion" string="Variación (Mesas − Caja)" class="fw-bold"
-                                   decoration-danger="mesa_fuera_tolerancia" decoration-success="not mesa_fuera_tolerancia"/>
-                            <field name="mesa_estado" decoration-success="mesa_estado == 'conciliado'"
-                                   decoration-info="mesa_estado == 'justificado'" decoration-danger="mesa_estado == 'pendiente'"/>
-                            <div colspan="2" class="text-danger" invisible="mesa_estado != 'pendiente'">
-                                La Variación supera la tolerancia. Escriba la justificación en las Observaciones antes de aprobar.
+                            <field name="mesa_dif_drop" string="Diferencia de Drop (Mesas − Caja)"/>
+                            <field name="mesa_estado" string="Fichas" decoration-success="mesa_estado == 'conciliado'"
+                                   decoration-warning="mesa_estado in ('revisar', 'sin_fichas')"/>
+                            <field name="mesa_chip_dif" string="Diferencia vs Movimiento Caja de Mesas" invisible="mesa_estado != 'revisar'"/>
+                            <div colspan="2" class="text-muted">
+                                Ambas diferencias son informativas y se mantienen separadas; no impiden aprobar el cuadre.
                             </div>
                         </group>
                         <group string="Chip Liability – Caja de Mesas">
@@ -254,9 +253,8 @@
         <field name="inherit_id" ref="ttg_casino.view_cuadre_list"/>
         <field name="arch" type="xml">
             <field name="resultado_caja_mesa" position="after">
-                <field name="mesa_fuera_tolerancia" column_invisible="1"/>
-                <field name="mesa_variacion" string="Variación Mesas" optional="show" groups="ttg_casino.group_casino_audit"
-                       decoration-danger="mesa_fuera_tolerancia"/>
+                <field name="mesa_dif_drop" string="Dif. Drop Mesas" optional="hide" groups="ttg_casino.group_casino_audit"/>
+                <field name="mesa_chip_conciliacion" string="Chip Liability" optional="hide" groups="ttg_casino.group_casino_audit"/>
             </field>
         </field>
     </record>

@@ -75,10 +75,10 @@
                 <table class="datos">
                     <tr><th style="width: 60%;">CONCILIACIONES</th><th class="amount">MONTO</th></tr>
                     <tr><td>Chip Liability (Net Fills − Pagos de Caja)</td><td class="amount" t-out="money(doc.mesa_chip_conciliacion)"/></tr>
-                    <tr class="total"><td>VARIACIÓN (Ganancia/Pérdida Mesas − Ganancia/Pérdida Caja)</td>
-                        <td t-attf-class="amount #{'negative' if doc.mesa_fuera_tolerancia else ''}" t-out="money(doc.mesa_variacion)"/></tr>
-                    <tr><td>Tolerancia</td><td class="amount" t-out="money(company.casino_mesa_audit_tolerance)"/></tr>
-                    <tr><td>Estado</td><td class="amount" t-out="estados.get(doc.mesa_estado, '')"/></tr>
+                    <tr><td>Movimiento de fichas Caja de Mesas</td><td class="amount" t-out="money(doc.mesa_chip_movement)"/></tr>
+                    <tr><td>Fichas</td><td class="amount" t-out="estados.get(doc.mesa_estado, '')"/></tr>
+                    <tr class="total"><td>DIFERENCIA DE DROP (Gross Drop Mesas − Gross Drop Caja)</td>
+                        <td class="amount" t-out="money(doc.mesa_dif_drop)"/></tr>
                 </table>
 
                 <h4>RESULTADOS POR MESA</h4>

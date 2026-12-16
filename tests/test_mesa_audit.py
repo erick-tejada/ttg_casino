@@ -79,7 +79,7 @@ class TestMesaAudit(TransactionCase):
         super().setUpClass()
         cls.company = cls.env.company
         cls.company.write({'tc_comision_percent': 0.0345, 'tc_itbis_percent': 0.0, 'casino_slot_audit_required': False,
-                           'casino_mesa_audit_required': True, 'casino_mesa_audit_tolerance': 99.0})
+                           'casino_mesa_audit_required': True})
         cls.bj1 = cls.env['casino.mesa'].create({'name': 'BLACK JACK TEST 1', 'drgt_code': 'TBJ01'})
         cls.bj2 = cls.env['casino.mesa'].create({'name': 'BLACK JACK TEST 2', 'drgt_code': 'TBJ02'})
         cls.encargado = cls.env['casino.encargado.caja'].create({'name': 'Encargado Test'})
@@ -92,7 +92,7 @@ class TestMesaAudit(TransactionCase):
                       ('TBJ02', 'Black Jack', 2154600, 677250, 612500, 350, 613500, 350)]
         cls.chips = [
             ('Cash Desk - DP01 - DP11 - DP01-DP11-001-100-003 - Caja-Mesas',
-             [('Jetons', 562, 25.0, 0), ('Jetons', 200, 1000.0, 6), ('Non-Negotiables', 20, 5000.0, -1)]),
+             [('Jetons', 562, 25.0, 20), ('Jetons', 200, 1000.0, 10), ('Non-Negotiables', 20, 5000.0, -1)]),
             ('Table - DP01 - DP11 - DP01-DP11-002-140-001 - TBJ01', [('Jetons', 8366, 100.0, 0)]),
             ('Table - DP01 - DP11 - DP01-DP11-002-140-002 - TBJ02', [('Jetons', 21546, 100.0, 0)]),
         ]
@@ -126,49 +126,40 @@ class TestMesaAudit(TransactionCase):
         self.assertAlmostEqual(cuadre.mesa_pagos_caja, 795050.0)
         self.assertAlmostEqual(cuadre.mesa_audit_caja_resultado, -20800.0)
         self.assertAlmostEqual(cuadre.mesa_chip_conciliacion, -5500.0)
-        self.assertAlmostEqual(cuadre.mesa_variacion, 5000.0)
-        self.assertTrue(cuadre.mesa_fuera_tolerancia)
-        self.assertEqual(cuadre.mesa_estado, 'pendiente')
-        # Chip Liability: Caja de Mesas 6 x 1,000 - 1 x 5,000 = 1,000 de movimiento; inventario final calculado
+        # Diferencia de Drop separada del Chip Liability (pedido 16/12): 773,750 - 774,250 = -500
+        self.assertAlmostEqual(cuadre.mesa_dif_drop, -500.0)
+        # Caja de Mesas: 20 x 25 + 10 x 1,000 - 1 x 5,000 = 5,500 = -Chip Liability -> conciliado
         self.assertAlmostEqual(cuadre.mesa_chip_begin, 562 * 25 + 200000 + 100000)
-        self.assertAlmostEqual(cuadre.mesa_chip_movement, 1000.0)
-        self.assertAlmostEqual(cuadre.mesa_chip_end, cuadre.mesa_chip_begin + 1000.0)
+        self.assertAlmostEqual(cuadre.mesa_chip_movement, 5500.0)
+        self.assertAlmostEqual(cuadre.mesa_chip_end, cuadre.mesa_chip_begin + 5500.0)
+        self.assertAlmostEqual(cuadre.mesa_chip_dif, 0.0)
+        self.assertEqual(cuadre.mesa_estado, 'conciliado')
         self.assertEqual(len(cuadre.chip_liability_ids), 5)
         line = cuadre.chip_liability_ids.filtered(lambda l: l.denomination == 1000.0)
-        self.assertEqual((line.begin_qty, line.move_qty, line.end_qty), (200, 6, 206))
+        self.assertEqual((line.begin_qty, line.move_qty, line.end_qty), (200, 10, 210))
         self.assertEqual(line.name, 'Jetons RD$1,000')
         self.assertEqual(cuadre.chip_liability_ids.filtered(lambda l: l.location_code == 'TBJ01').mesa_id, self.bj1)
         # La tasa del cuadre convierte los USD
         cuadre.casino_tasa_usd = 60.0
         self.assertAlmostEqual(cuadre.mesa_pred_usd_dop, 21000.0)
 
-    def test_tolerance_requires_justification(self):
+    def test_differences_do_not_block(self):
+        """Sin tolerancia: diferencia de Drop y de fichas son informativas; se aprueba sin observaciones."""
         cuadre = self._new_cuadre('2030-05-02')
-        self._import(cuadre)
-        with self.assertRaisesRegex(UserError, 'tolerancia'):
-            cuadre.with_user(self.auditor).action_accounting()
-        cuadre.with_user(self.auditor).mesa_observaciones = 'Ficha de 5,000 cambiada en la mesa 2.'
-        self.assertEqual(cuadre.mesa_estado, 'justificado')
+        chips = [(self.chips[0][0], [('Jetons', 562, 25.0, 20), ('Jetons', 200, 1000.0, 6)])] + self.chips[1:]
+        self._import(cuadre, chips=chips)
+        self.assertEqual(cuadre.mesa_estado, 'revisar')
+        self.assertAlmostEqual(cuadre.mesa_chip_dif, -5500.0 + 6500.0)
         cuadre.with_user(self.auditor).action_accounting()
         self.assertEqual(cuadre.state, 'accounting')
         self.assertTrue(cuadre.mesa_approved)
+        self.assertIn('Diferencia de Drop', cuadre.message_ids[0].body)
         with self.assertRaisesRegex(UserError, 'aprobada'):
             cuadre.with_user(self.auditor).mesa_observaciones = 'otra cosa'
         with self.assertRaisesRegex(UserError, 'aprobada'):
             self._import(cuadre)
         cuadre.action_draft()
         self.assertFalse(cuadre.mesa_approved)
-
-    def test_within_tolerance(self):
-        cuadre = self._new_cuadre('2030-05-03')
-        # Sin diferencia entre Predicted y Actual, Net Fills = pagos de Caja -> variación 0
-        tables = [('TBJ01', 'Black Jack', 836600, 795050 - 677250, 141300, 0, 141300, 0),
-                  ('TBJ02', 'Black Jack', 2154600, 677250, 612500, 350, 612500, 350)]
-        self._import(cuadre, tables=tables)
-        self.assertAlmostEqual(cuadre.mesa_variacion, 0.0)
-        self.assertEqual(cuadre.mesa_estado, 'conciliado')
-        cuadre.with_user(self.auditor).action_accounting()
-        self.assertTrue(cuadre.mesa_approved)
 
     def test_required_before_accounting(self):
         cuadre = self._new_cuadre('2030-05-04')
@@ -208,6 +199,7 @@ class TestMesaAudit(TransactionCase):
         html = html.decode()
         self.assertIn('CUADRE DE AUDITORÍA DE MESAS', html)
         self.assertIn('RD$ -15,800.00', html)
-        self.assertIn('RD$ 5,000.00', html)
+        self.assertIn('DIFERENCIA DE DROP', html)
+        self.assertNotIn('Tolerancia', html)
         self.assertIn('CAJA DE MESAS', html)
         self.assertIn('BLACK JACK TEST 2', html)

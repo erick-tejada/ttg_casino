@@ -121,9 +121,12 @@ class CuadreDeCaja(models.Model):
     # Conciliaciones
     mesa_chip_conciliacion = fields.Monetary('Chip Liability', compute='_compute_mesa_audit', store=True,
                                              help='Net Fills - Pagos de Caja.')
-    mesa_variacion = fields.Monetary('Variación', compute='_compute_mesa_audit', store=True,
-                                     help='Ganancia/Pérdida Mesas - Ganancia/Pérdida Caja.')
-    mesa_fuera_tolerancia = fields.Boolean('Variación Fuera de Tolerancia', compute='_compute_mesa_audit', store=True)
+    mesa_dif_drop = fields.Monetary('Diferencia de Drop', compute='_compute_mesa_audit', store=True,
+                                    help='Gross Drop de Mesas (Predicted) - Gross Drop de Caja (Actual Count). Es informativa: '
+                                         'transacciones que el personal de mesa no registró. No afecta el Chip Liability.')
+    mesa_chip_dif = fields.Monetary('Chip Liability vs Movimiento Caja de Mesas', compute='_compute_mesa_estado', store=True,
+                                    help='Chip Liability + movimiento de fichas de la Caja de Mesas. Debe ser cero: las fichas '
+                                         'que salen de la Caja de Mesas (Net Fills - Pagos) son su movimiento con signo contrario.')
     # Chip Liability (Caja de Mesas)
     mesa_chip_begin = fields.Monetary('Inventario Inicial Caja de Mesas', compute='_compute_mesa_chips', store=True)
     mesa_chip_movement = fields.Monetary('Movimiento Caja de Mesas', compute='_compute_mesa_chips', store=True)
@@ -132,9 +135,9 @@ class CuadreDeCaja(models.Model):
     mesa_observaciones = fields.Text('Observaciones de Mesas', copy=False, tracking=True)
     mesa_estado = fields.Selection([
         ('sin_contadores', 'Sin resultados importados'),
-        ('conciliado', 'Conciliado'),
-        ('justificado', 'Variación justificada'),
-        ('pendiente', 'Variación pendiente de justificación'),
+        ('sin_fichas', 'Falta el Chip Liability'),
+        ('conciliado', 'Fichas conciliadas con la Caja de Mesas'),
+        ('revisar', 'Revisar: el Chip Liability no coincide con el movimiento de la Caja de Mesas'),
     ], string='Estado de Conciliación de Mesas', compute='_compute_mesa_estado', store=True)
     mesa_approved = fields.Boolean('Auditoría de Mesas Aprobada', copy=False, readonly=True, tracking=True)
     mesa_approved_date = fields.Datetime('Mesas Aprobada el', copy=False, readonly=True)
@@ -144,8 +147,7 @@ class CuadreDeCaja(models.Model):
 
     @api.depends('mesa_result_ids.pred_bill_dop', 'mesa_result_ids.pred_usd', 'mesa_result_ids.net_fills',
                  'mesa_result_ids.act_bill_dop', 'mesa_result_ids.act_usd', 'casino_tasa_usd', 'pago_apuestas_mesas',
-                 'pago_apuestas_mesas_usd', 'premios_mesa_total', 'pago_bancarizado_mesa_total',
-                 'company_id.casino_mesa_audit_tolerance')
+                 'pago_apuestas_mesas_usd', 'premios_mesa_total', 'pago_bancarizado_mesa_total')
     def _compute_mesa_audit(self):
         for record in self:
             cur = record.currency_id or record.company_id.currency_id
@@ -164,7 +166,6 @@ class CuadreDeCaja(models.Model):
                               + record.premios_mesa_total + record.pago_bancarizado_mesa_total)
             resultado = cur.round(pred_gross - fills)
             caja = cur.round(act_gross - pagos)
-            variacion = cur.round(resultado - caja) if lines else 0.0
             record.update({
                 'mesa_audit_has_result': bool(lines),
                 'mesa_pred_bill_dop': pred_bill, 'mesa_pred_usd': pred_usd, 'mesa_pred_usd_dop': pred_usd_dop,
@@ -173,9 +174,7 @@ class CuadreDeCaja(models.Model):
                 'mesa_act_gross_drop': act_gross, 'mesa_pagos_caja': pagos,
                 'mesa_audit_caja_resultado': caja if lines else 0.0,
                 'mesa_chip_conciliacion': cur.round(fills - pagos) if lines else 0.0,
-                'mesa_variacion': variacion,
-                'mesa_fuera_tolerancia': bool(lines) and float_compare(
-                    abs(variacion), record.company_id.casino_mesa_audit_tolerance, precision_digits=2) > 0,
+                'mesa_dif_drop': cur.round(pred_gross - act_gross) if lines else 0.0,
             })
 
     @api.depends('chip_liability_ids.begin_amount', 'chip_liability_ids.move_amount', 'chip_liability_ids.location_type')
@@ -186,17 +185,21 @@ class CuadreDeCaja(models.Model):
             record.mesa_chip_movement = sum(desk.mapped('move_amount'))
             record.mesa_chip_end = record.mesa_chip_begin + record.mesa_chip_movement
 
-    @api.depends('mesa_audit_has_result', 'mesa_fuera_tolerancia', 'mesa_observaciones')
+    @api.depends('mesa_audit_has_result', 'chip_liability_ids', 'mesa_chip_conciliacion', 'mesa_chip_movement')
     def _compute_mesa_estado(self):
+        # Informativo: no bloquea. Siempre habrá diferencias de fichas (clientes que se las llevan o las traen).
         for record in self:
+            has_chips = bool(record.chip_liability_ids)
+            dif = (record.mesa_chip_conciliacion + record.mesa_chip_movement) if has_chips and record.mesa_audit_has_result else 0.0
+            record.mesa_chip_dif = dif
             if not record.mesa_audit_has_result:
                 record.mesa_estado = 'sin_contadores'
-            elif not record.mesa_fuera_tolerancia:
+            elif not has_chips:
+                record.mesa_estado = 'sin_fichas'
+            elif float_compare(abs(dif), 0.0, precision_digits=2) == 0:
                 record.mesa_estado = 'conciliado'
-            elif (record.mesa_observaciones or '').strip():
-                record.mesa_estado = 'justificado'
             else:
-                record.mesa_estado = 'pendiente'
+                record.mesa_estado = 'revisar'
 
     def write(self, vals):
         if set(vals) & set(self.MESA_LOCKED_FIELDS) and not self.env.context.get('casino_audit_unlock'):
@@ -257,9 +260,9 @@ class CuadreDeCaja(models.Model):
             'mesa_import_user_id': self.env.user.id,
         })
         body = _('Resultados de mesas de DRGT importados (%(file)s): %(count)s mesas, Ganancia/Pérdida Mesas %(res)s, '
-                 'Ganancia/Pérdida Caja %(caja)s, Variación %(var)s.', file=filename or '', count=len(parsed['lines']),
+                 'Ganancia/Pérdida Caja %(caja)s, Diferencia de Drop %(var)s.', file=filename or '', count=len(parsed['lines']),
                  res=self._fmt_amount(self.mesa_audit_resultado), caja=self._fmt_amount(self.mesa_audit_caja_resultado),
-                 var=self._fmt_amount(self.mesa_variacion))
+                 var=self._fmt_amount(self.mesa_dif_drop))
         if previous:
             body += ' ' + _('Se reemplazaron %s líneas de una importación anterior.') % previous
         self.message_post(body=body)
@@ -349,11 +352,6 @@ class CuadreDeCaja(models.Model):
             if record.company_id.casino_mesa_audit_required and not record.mesa_chip_file:
                 raise UserError(_('Debe importar el Chip Liability de DRGT (pestaña "Auditoría de Mesas") antes de '
                                   'presentar el cuadre a Contabilidad.'))
-            if record.mesa_fuera_tolerancia and not (record.mesa_observaciones or '').strip():
-                raise UserError(_('La Variación de mesas es de %(var)s, mayor que la tolerancia de %(tol)s. Escriba la '
-                                  'justificación en las Observaciones de la pestaña "Auditoría de Mesas" antes de aprobar.',
-                                  var=record._fmt_amount(record.mesa_variacion),
-                                  tol=record._fmt_amount(record.company_id.casino_mesa_audit_tolerance)))
 
     def _approve_mesa_audit(self):
         estados = dict(self._fields['mesa_estado']._description_selection(self.env))
@@ -363,10 +361,10 @@ class CuadreDeCaja(models.Model):
                 'mesa_approved_user_id': self.env.user.id,
             })
             body = _('Auditoría de mesas aprobada: Ganancia/Pérdida Mesas %(res)s, Ganancia/Pérdida Caja %(caja)s, '
-                     'Chip Liability %(chip)s, Variación %(var)s (%(estado)s).',
+                     'Chip Liability %(chip)s, Diferencia de Drop %(var)s (%(estado)s).',
                      res=record._fmt_amount(record.mesa_audit_resultado),
                      caja=record._fmt_amount(record.mesa_audit_caja_resultado),
-                     chip=record._fmt_amount(record.mesa_chip_conciliacion), var=record._fmt_amount(record.mesa_variacion),
+                     chip=record._fmt_amount(record.mesa_chip_conciliacion), var=record._fmt_amount(record.mesa_dif_drop),
                      estado=estados[record.mesa_estado])
             if (record.mesa_observaciones or '').strip():
                 body += ' ' + _('Observaciones: %s') % record.mesa_observaciones.strip()
