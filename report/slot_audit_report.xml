@@ -66,16 +66,16 @@
 
                 <table class="datos">
                     <tr><th>CUADRE DE CONTADORES (DOP)</th><th class="amount" style="width: 30%;">IMPORTE</th></tr>
-                    <tr><td>(+) Ganancia según Contadores (NGWINE)</td><td class="amount" t-out="money(doc.audit_ngwine)"/></tr>
-                    <tr t-if="doc.audit_jackpot_out"><td>(-) Jackpots Pagados a Mano</td><td class="amount" t-out="money(doc.audit_jackpot_out)"/></tr>
-                    <tr><td>(+) Handpay Liability</td><td class="amount" t-out="money(doc.audit_handpay_liability)"/></tr>
+                    <tr><td>(+) NGWINE</td><td class="amount" t-out="money(doc.audit_ngwine)"/></tr>
+                    <tr t-if="doc.audit_jackpot_out"><td>(-) Game Jackpot Out System</td><td class="amount" t-out="money(doc.audit_jackpot_out)"/></tr>
+                    <tr><td>(+) Handpay Liability Movement</td><td class="amount" t-out="money(doc.audit_handpay_liability)"/></tr>
                     <tr><td>(+) Sobrantes</td><td class="amount" t-out="money(doc.audit_sobrantes)"/></tr>
                     <tr><td>(-) Rifas</td><td class="amount" t-out="money(doc.audit_rifas)"/></tr>
                     <tr><td>(-) Devoluciones</td><td class="amount" t-out="money(doc.audit_devoluciones)"/></tr>
                     <tr><td>(+) Devoluciones Devueltas <div t-if="doc.audit_devoluciones_devueltas" style="color: #666; font-size: 10px; margin-top: 2px;">Justificación: <t t-out="doc.audit_devueltas_justificacion or ''"/> (<t t-out="len(doc.audit_evidencia_ids)"/> evidencia(s) adjunta(s))</div></td><td class="amount" t-out="money(doc.audit_devoluciones_devueltas)"/></tr>
-                    <tr><td>(+) Variación de Efectivo</td><td class="amount" t-out="money(doc.audit_variacion_efectivo)"/></tr>
+                    <tr><td>(+) EFT Cash Liability Movement</td><td class="amount" t-out="money(doc.audit_variacion_efectivo)"/></tr>
                     <tr><td>(+) Billetes No Registrados</td><td class="amount" t-out="money(doc.audit_billetes_no_registrados)"/></tr>
-                    <tr><td>(+) Crédito en Máquina</td><td class="amount" t-out="money(doc.audit_credito_maquina)"/></tr>
+                    <tr><td>(+) Credit Meter Cash Liability Movement</td><td class="amount" t-out="money(doc.audit_credito_maquina)"/></tr>
                     <tr class="total"><td>Resultado según Contadores</td><td class="amount" t-out="money(doc.audit_resultado)"/></tr>
                 </table>
 

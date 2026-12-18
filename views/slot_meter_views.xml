@@ -173,7 +173,7 @@
                 <div class="alert alert-info" role="alert">
                     Importe los reportes "Slot Analysis" y "Operation Balance" de DRGT del día
                     <field name="date" readonly="1" class="fw-bold"/>. El cuadro de ajustes que se agrega debajo en
-                    Excel se ignora. Sin Operation Balance, escriba Handpay Liability y Variación de Efectivo aquí.
+                    Excel se ignora. Sin Operation Balance, escriba Handpay Liability Movement y EFT Cash Liability Movement aquí.
                 </div>
                 <div class="alert alert-warning" role="alert" invisible="not has_lines">
                     Este cuadre ya tiene contadores importados. Si selecciona un archivo, reemplazará los anteriores.
@@ -190,10 +190,10 @@
                         <field name="cash_filename" invisible="1"/>
                     </group>
                     <group string="Ajustes">
-                        <field name="audit_handpay_liability" invisible="balance_file"/>
-                        <field name="audit_variacion_efectivo" invisible="balance_file"/>
+                        <field name="audit_handpay_liability" string="Handpay Liability Movement" invisible="balance_file"/>
+                        <field name="audit_variacion_efectivo" string="EFT Cash Liability Movement" invisible="balance_file"/>
                         <div colspan="2" class="text-muted" invisible="not balance_file">
-                            Handpay Liability y Variación de Efectivo se tomarán del Operation Balance.
+                            Handpay Liability Movement y EFT Cash Liability Movement se tomarán del Operation Balance.
                         </div>
                         <field name="audit_devoluciones_devueltas"/>
                         <field name="audit_billetes_no_registrados"/>
@@ -255,9 +255,9 @@
                     </group>
                     <group invisible="not slot_meter_count">
                         <group string="Cuadre de Contadores">
-                            <field name="audit_ngwine" string="(+) Ganancia según Contadores (NGWINE)"/>
-                            <field name="audit_jackpot_out" string="(−) Jackpots Pagados a Mano" invisible="not audit_jackpot_out"/>
-                            <field name="audit_handpay_liability" string="(+) Handpay Liability" readonly="audit_approved"/>
+                            <field name="audit_ngwine" string="(+) NGWINE"/>
+                            <field name="audit_jackpot_out" string="(−) Game Jackpot Out System" invisible="not audit_jackpot_out"/>
+                            <field name="audit_handpay_liability" string="(+) Handpay Liability Movement" readonly="audit_approved"/>
                             <field name="audit_sobrantes" string="(+) Sobrantes"/>
                             <field name="audit_rifas" string="(−) Rifas"/>
                             <field name="audit_devoluciones" string="(−) Devoluciones"/>
@@ -270,9 +270,9 @@
                             <div colspan="2" class="text-danger" invisible="not audit_devoluciones_devueltas or audit_evidencia_ids or audit_approved">
                                 Adjunte la evidencia de la devolución realizada en Caja.
                             </div>
-                            <field name="audit_variacion_efectivo" string="(+) Variación de Efectivo" readonly="audit_approved"/>
+                            <field name="audit_variacion_efectivo" string="(+) EFT Cash Liability Movement" readonly="audit_approved"/>
                             <field name="audit_billetes_no_registrados" string="(+) Billetes No Registrados" readonly="audit_approved"/>
-                            <field name="audit_credito_maquina" string="(+) Crédito en Máquina"/>
+                            <field name="audit_credito_maquina" string="(+) Credit Meter Cash Liability Movement"/>
                             <field name="audit_resultado" class="fw-bold"/>
                         </group>
                         <group string="Comparación con Caja">
